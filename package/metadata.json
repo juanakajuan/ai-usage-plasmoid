@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Juan" }],
+        "Category": "System Information",
+        "Description": "Monitor 5-hour and weekly AI usage limits for Claude, Codex, and AGY",
+        "Icon": "view-statistics",
+        "Id": "com.juanix.aiusage",
+        "License": "GPL-2.0-or-later",
+        "Name": "AI Usage",
+        "Version": "0.1"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
