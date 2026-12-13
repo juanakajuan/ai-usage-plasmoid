@@ -48,50 +48,27 @@ PlasmoidItem {
         return visibleProviders[0]
     }
 
-    readonly property var highestProvider: {
-        if (visibleProviders.length === 0)
-            return null
-        let best = visibleProviders[0]
-        let maxVal = usageStore.providerHighest(best)
-        for (let i = 1; i < visibleProviders.length; ++i) {
-            const val = usageStore.providerHighest(visibleProviders[i])
-            if (val > maxVal) {
-                maxVal = val
-                best = visibleProviders[i]
-            }
-        }
-        return best
-    }
-
-    readonly property var overallHighest: highestProvider ? usageStore.providerHighest(highestProvider) : null
-
     function cycleDisplayMode() {
-        if (visibleProviders.length === 0) {
-            Plasmoid.configuration.displayMode = (displayMode === "icon") ? "all" : "icon"
+        if (visibleProviders.length === 0)
             return
-        }
-        if (displayMode === "all") {
+        if (displayMode !== "single") {
             Plasmoid.configuration.pinnedProvider = visibleProviders[0].id
             Plasmoid.configuration.displayMode = "single"
             return
         }
-        if (displayMode === "single") {
-            const currentId = activeSingleProvider ? activeSingleProvider.id : ""
-            let idx = -1
-            for (let i = 0; i < visibleProviders.length; ++i) {
-                if (visibleProviders[i].id === currentId) {
-                    idx = i
-                    break
-                }
+        const currentId = activeSingleProvider ? activeSingleProvider.id : ""
+        let idx = -1
+        for (let i = 0; i < visibleProviders.length; ++i) {
+            if (visibleProviders[i].id === currentId) {
+                idx = i
+                break
             }
-            if (idx >= 0 && idx + 1 < visibleProviders.length) {
-                Plasmoid.configuration.pinnedProvider = visibleProviders[idx + 1].id
-            } else {
-                Plasmoid.configuration.displayMode = "icon"
-            }
-            return
         }
-        Plasmoid.configuration.displayMode = "all"
+        if (idx >= 0 && idx + 1 < visibleProviders.length) {
+            Plasmoid.configuration.pinnedProvider = visibleProviders[idx + 1].id
+        } else {
+            Plasmoid.configuration.displayMode = "all"
+        }
     }
 
     function togglePin(providerId) {
@@ -134,15 +111,12 @@ PlasmoidItem {
 
         readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
         readonly property bool showEmpty: root.visibleProviders.length === 0
-        readonly property bool showIconMode: !showEmpty && root.displayMode === "icon"
         readonly property bool showSingleMode: !showEmpty && root.displayMode === "single"
-        readonly property bool showAllMode: !showEmpty && !showIconMode && !showSingleMode
+        readonly property bool showAllMode: !showEmpty && !showSingleMode
 
         readonly property real contentImplicitWidth: {
             if (showEmpty)
                 return emptyIcon.implicitWidth + Kirigami.Units.smallSpacing * 2
-            if (showIconMode)
-                return iconModeLayout.implicitWidth + Kirigami.Units.smallSpacing * 2
             if (showSingleMode)
                 return singleTile.implicitWidth
             return allGrid.implicitWidth
@@ -151,8 +125,6 @@ PlasmoidItem {
         readonly property real contentImplicitHeight: {
             if (showEmpty)
                 return emptyIcon.implicitHeight + Kirigami.Units.smallSpacing * 2
-            if (showIconMode)
-                return iconModeLayout.implicitHeight + Kirigami.Units.smallSpacing * 2
             if (showSingleMode)
                 return singleTile.implicitHeight
             return allGrid.implicitHeight
@@ -181,39 +153,6 @@ PlasmoidItem {
             implicitWidth: Kirigami.Units.iconSizes.smallMedium
             implicitHeight: Kirigami.Units.iconSizes.smallMedium
             color: Kirigami.Theme.textColor
-        }
-
-        // Icon mode: highest-usage provider logo + %
-        GridLayout {
-            id: iconModeLayout
-            visible: compact.showIconMode
-            anchors.centerIn: parent
-            columns: compact.vertical ? 1 : 2
-            rowSpacing: 2
-            columnSpacing: Kirigami.Units.smallSpacing
-
-            Kirigami.Icon {
-                readonly property string pid: root.highestProvider ? (root.highestProvider.id || "") : ""
-                readonly property bool hasLogo: pid === "claude" || pid === "codex" || pid === "agy"
-                readonly property bool isMonochrome: pid === "codex"
-                source: hasLogo ? Qt.resolvedUrl("../images/" + pid + ".svg") : "view-statistics"
-                isMask: !hasLogo || isMonochrome
-                color: (!hasLogo || isMonochrome) ? Kirigami.Theme.textColor : "transparent"
-                Layout.alignment: Qt.AlignCenter
-                Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                Layout.preferredHeight: Kirigami.Units.iconSizes.small
-            }
-
-            Text {
-                Layout.alignment: Qt.AlignCenter
-                text: usageStore.formatPercent(root.overallHighest)
-                color: (root.overallHighest !== null && root.overallHighest >= 90)
-                    ? Kirigami.Theme.negativeTextColor
-                    : Kirigami.Theme.textColor
-                font.family: "monospace"
-                font.pixelSize: Kirigami.Theme.defaultFont.pixelSize
-                font.weight: Font.DemiBold
-            }
         }
 
         // Single provider mode
@@ -283,14 +222,13 @@ PlasmoidItem {
                     Repeater {
                         model: [
                             { mode: "all", label: i18n("All") },
-                            { mode: "single", label: i18n("Single") },
-                            { mode: "icon", label: i18n("Icon") }
+                            { mode: "single", label: i18n("Single") }
                         ]
                         delegate: QQC2.ToolButton {
                             required property var modelData
                             text: modelData.label
                             checkable: true
-                            checked: root.displayMode === modelData.mode
+                            checked: (root.displayMode === "single" ? "single" : "all") === modelData.mode
                             flat: !checked
                             font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             onClicked: Plasmoid.configuration.displayMode = modelData.mode
@@ -336,23 +274,27 @@ PlasmoidItem {
             }
 
             QQC2.ScrollView {
+                id: cardsScroll
                 anchors.fill: parent
                 visible: root.visibleProviders.length > 0
                 clip: true
+                contentWidth: availableWidth
                 QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
                 ColumnLayout {
                     id: cardsCol
-                    width: parent.width
+                    width: cardsScroll.availableWidth
                     spacing: Kirigami.Units.mediumSpacing
 
-                    Item { height: Kirigami.Units.smallSpacing }
+                    Item { Layout.preferredHeight: Kirigami.Units.smallSpacing }
 
                     Repeater {
                         model: root.visibleProviders
                         delegate: ProviderCard {
                             required property var modelData
                             Layout.fillWidth: true
+                            Layout.preferredHeight: implicitHeight
+                            Layout.minimumHeight: implicitHeight
                             Layout.leftMargin: Kirigami.Units.mediumSpacing
                             Layout.rightMargin: Kirigami.Units.mediumSpacing
                             provider: modelData
@@ -364,7 +306,7 @@ PlasmoidItem {
                         }
                     }
 
-                    Item { height: Kirigami.Units.smallSpacing }
+                    Item { Layout.preferredHeight: Kirigami.Units.smallSpacing }
                 }
             }
         }

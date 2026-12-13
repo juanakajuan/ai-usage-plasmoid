@@ -14,8 +14,7 @@ KCM.SimpleKCM {
 
     readonly property var displayModes: [
         { value: "all", text: i18n("All detected providers") },
-        { value: "single", text: i18n("Single pinned provider") },
-        { value: "icon", text: i18n("Icon + highest %") }
+        { value: "single", text: i18n("Single pinned provider") }
     ]
 
     readonly property var providerChoices: [

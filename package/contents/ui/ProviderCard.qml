@@ -43,6 +43,7 @@ Rectangle {
         return ""
     }
 
+    implicitWidth: Math.max(Kirigami.Units.gridUnit * 16, contentCol.implicitWidth + Kirigami.Units.largeSpacing * 2)
     implicitHeight: contentCol.implicitHeight + Kirigami.Units.largeSpacing * 2
     radius: Math.round(Kirigami.Units.cornerRadius * 1.5)
     color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.04)
@@ -92,7 +93,8 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            height: meter.barHeight
+            Layout.preferredHeight: meter.barHeight
+            implicitHeight: meter.barHeight
             radius: height / 2
             color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
 
@@ -108,12 +110,8 @@ Rectangle {
 
     ColumnLayout {
         id: contentCol
-        anchors {
-            left: parent.left
-            right: parent.right
-            top: parent.top
-            margins: Kirigami.Units.largeSpacing
-        }
+        anchors.fill: parent
+        anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.mediumSpacing
 
         // Header row: Logo + Name + Plan pill + Pin button
@@ -203,7 +201,8 @@ Rectangle {
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 1
+                Layout.preferredHeight: 1
+                implicitHeight: 1
                 color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
             }
 
@@ -255,7 +254,8 @@ Rectangle {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        height: 4
+                        Layout.preferredHeight: 4
+                        implicitHeight: 4
                         radius: 2
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
 
@@ -274,6 +274,7 @@ Rectangle {
         // Status / help banner
         Rectangle {
             Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
             visible: card.hasStatusBanner
             implicitHeight: bannerRow.implicitHeight + Kirigami.Units.mediumSpacing * 2
             radius: Kirigami.Units.cornerRadius
