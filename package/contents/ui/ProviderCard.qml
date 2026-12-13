@@ -123,10 +123,11 @@ Rectangle {
 
             Kirigami.Icon {
                 readonly property string pid: card.provider ? (card.provider.id || "") : ""
+                readonly property bool isMonochrome: pid === "codex"
                 visible: pid === "claude" || pid === "codex" || pid === "agy"
                 source: visible ? Qt.resolvedUrl("../images/" + pid + ".svg") : ""
-                isMask: true
-                color: Kirigami.Theme.highlightColor
+                isMask: isMonochrome
+                color: isMonochrome ? Kirigami.Theme.textColor : "transparent"
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                 Layout.preferredHeight: Kirigami.Units.iconSizes.small
             }

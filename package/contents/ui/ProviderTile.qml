@@ -28,6 +28,7 @@ Item {
         return ""
     }
     readonly property bool hasLogo: logoSource.toString().length > 0
+    readonly property bool maskLogo: Boolean(provider && provider.id === "codex")
     readonly property int iconSize: Math.max(12, Math.round(Kirigami.Theme.defaultFont.pixelSize * (vertical ? 1.0 : 1.1)))
 
     readonly property string labelStr: {
@@ -187,8 +188,8 @@ Item {
         Kirigami.Icon {
             visible: tile.hasLogo
             source: tile.logoSource
-            isMask: true
-            color: Kirigami.Theme.highlightColor
+            isMask: tile.maskLogo
+            color: tile.maskLogo ? Kirigami.Theme.textColor : "transparent"
             width: tile.iconSize
             height: tile.iconSize
             anchors.verticalCenter: parent.verticalCenter
@@ -240,8 +241,8 @@ Item {
             Kirigami.Icon {
                 visible: tile.hasLogo
                 source: tile.logoSource
-                isMask: true
-                color: Kirigami.Theme.highlightColor
+                isMask: tile.maskLogo
+                color: tile.maskLogo ? Kirigami.Theme.textColor : "transparent"
                 width: tile.iconSize
                 height: tile.iconSize
                 anchors.verticalCenter: parent.verticalCenter
