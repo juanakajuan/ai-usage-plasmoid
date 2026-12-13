@@ -116,10 +116,20 @@ Rectangle {
         }
         spacing: Kirigami.Units.mediumSpacing
 
-        // Header row: Name + Plan pill + Pin button
+        // Header row: Logo + Name + Plan pill + Pin button
         RowLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.Icon {
+                readonly property string pid: card.provider ? (card.provider.id || "") : ""
+                visible: pid === "claude" || pid === "codex" || pid === "agy"
+                source: visible ? Qt.resolvedUrl("../images/" + pid + ".svg") : ""
+                isMask: true
+                color: Kirigami.Theme.highlightColor
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+            }
 
             QQC2.Label {
                 text: card.provider ? (card.provider.name || card.provider.id || "") : ""

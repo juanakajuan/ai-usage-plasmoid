@@ -20,6 +20,16 @@ Item {
     readonly property bool hasWarning: Boolean(provider && (provider.status !== "ok" || provider.stale))
     readonly property bool isError: Boolean(provider && (provider.status === "error" || provider.status === "auth_expired"))
 
+    readonly property url logoSource: {
+        if (!provider || !provider.id)
+            return ""
+        if (provider.id === "claude" || provider.id === "codex" || provider.id === "agy")
+            return Qt.resolvedUrl("../images/" + provider.id + ".svg")
+        return ""
+    }
+    readonly property bool hasLogo: logoSource.toString().length > 0
+    readonly property int iconSize: Math.max(12, Math.round(Kirigami.Theme.defaultFont.pixelSize * (vertical ? 1.0 : 1.1)))
+
     readonly property string labelStr: {
         if (!provider)
             return ""
@@ -66,10 +76,11 @@ Item {
     }
 
     readonly property int barHeight: Math.max(2, Math.round(height * 0.10))
+    readonly property real badgeWidth: hasLogo ? iconSize : labelMetrics.advanceWidth
 
     implicitWidth: vertical
-        ? Math.max(labelMetrics.advanceWidth, valueMetrics.advanceWidth) + pad * 2
-        : labelMetrics.advanceWidth + valueMetrics.advanceWidth + (hasWarning ? dotSize + pad : 0) + pad * 3
+        ? Math.max(badgeWidth, valueMetrics.advanceWidth) + pad * 2
+        : badgeWidth + valueMetrics.advanceWidth + (hasWarning ? dotSize + pad : 0) + pad * 3
     implicitHeight: vertical
         ? Math.round(Kirigami.Theme.defaultFont.pixelSize * 2.7)
         : Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.9)
@@ -173,8 +184,19 @@ Item {
             color: tile.isError ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.neutralTextColor
         }
 
+        Kirigami.Icon {
+            visible: tile.hasLogo
+            source: tile.logoSource
+            isMask: true
+            color: Kirigami.Theme.highlightColor
+            width: tile.iconSize
+            height: tile.iconSize
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
         Text {
             id: labelText
+            visible: !tile.hasLogo
             text: tile.labelStr
             color: Kirigami.Theme.highlightColor
             font.pixelSize: Math.round(Kirigami.Theme.defaultFont.pixelSize * 0.85)
@@ -215,7 +237,18 @@ Item {
                 color: tile.isError ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.neutralTextColor
             }
 
+            Kirigami.Icon {
+                visible: tile.hasLogo
+                source: tile.logoSource
+                isMask: true
+                color: Kirigami.Theme.highlightColor
+                width: tile.iconSize
+                height: tile.iconSize
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
             Text {
+                visible: !tile.hasLogo
                 text: tile.labelStr
                 color: Kirigami.Theme.highlightColor
                 font.pixelSize: Math.round(Kirigami.Theme.defaultFont.pixelSize * 0.78)
