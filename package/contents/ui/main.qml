@@ -48,14 +48,22 @@ PlasmoidItem {
         return visibleProviders[0]
     }
 
-    readonly property var overallHighest: {
+    readonly property var highestProvider: {
         if (visibleProviders.length === 0)
             return null
-        let maxVal = 0
-        for (let i = 0; i < visibleProviders.length; ++i)
-            maxVal = Math.max(maxVal, usageStore.providerHighest(visibleProviders[i]))
-        return maxVal
+        let best = visibleProviders[0]
+        let maxVal = usageStore.providerHighest(best)
+        for (let i = 1; i < visibleProviders.length; ++i) {
+            const val = usageStore.providerHighest(visibleProviders[i])
+            if (val > maxVal) {
+                maxVal = val
+                best = visibleProviders[i]
+            }
+        }
+        return best
     }
+
+    readonly property var overallHighest: highestProvider ? usageStore.providerHighest(highestProvider) : null
 
     function cycleDisplayMode() {
         if (visibleProviders.length === 0) {
@@ -175,7 +183,7 @@ PlasmoidItem {
             color: Kirigami.Theme.textColor
         }
 
-        // Icon mode: icon + highest %
+        // Icon mode: highest-usage provider logo + %
         GridLayout {
             id: iconModeLayout
             visible: compact.showIconMode
@@ -185,11 +193,15 @@ PlasmoidItem {
             columnSpacing: Kirigami.Units.smallSpacing
 
             Kirigami.Icon {
-                source: "view-statistics"
+                readonly property string pid: root.highestProvider ? (root.highestProvider.id || "") : ""
+                readonly property bool hasLogo: pid === "claude" || pid === "codex" || pid === "agy"
+                readonly property bool isMonochrome: pid === "codex"
+                source: hasLogo ? Qt.resolvedUrl("../images/" + pid + ".svg") : "view-statistics"
+                isMask: !hasLogo || isMonochrome
+                color: (!hasLogo || isMonochrome) ? Kirigami.Theme.textColor : "transparent"
                 Layout.alignment: Qt.AlignCenter
-                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                color: usageStore.meterColor(root.overallHighest)
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
             }
 
             Text {
