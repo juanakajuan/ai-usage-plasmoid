@@ -10,7 +10,8 @@ Item {
     property string barMetric: "both"
     property bool vertical: false
 
-    readonly property real pad: Kirigami.Units.smallSpacing
+    readonly property real pad: Math.max(2, Math.round(Kirigami.Units.smallSpacing * 0.5))
+    readonly property real gap: Math.max(2, Math.round(pad * 0.75))
     readonly property real dotSize: 5
 
     readonly property var fivePct: provider && provider.fiveHour ? provider.fiveHour.usedPercent : null
@@ -45,7 +46,7 @@ Item {
         if (barMetric === "both") {
             const f = store.formatPercent(fivePct)
             const w = store.formatPercent(weekPct)
-            return singleMode ? ("5h " + f + " · W " + w) : (f + " · " + w)
+            return singleMode ? ("5h " + f + " · W " + w) : (f + "·" + w)
         }
         if (barMetric === "highest")
             return store.formatPercent(highestPct)
@@ -56,7 +57,7 @@ Item {
 
     readonly property string widestMetric: {
         if (barMetric === "both")
-            return singleMode ? "5h 100% · W 100%" : "100% · 100%"
+            return singleMode ? "5h 100% · W 100%" : "100%·100%"
         return "100%"
     }
 
@@ -81,7 +82,7 @@ Item {
 
     implicitWidth: vertical
         ? Math.max(badgeWidth, valueMetrics.advanceWidth) + pad * 2
-        : badgeWidth + valueMetrics.advanceWidth + (hasWarning ? dotSize + pad : 0) + pad * 3
+        : badgeWidth + valueMetrics.advanceWidth + gap + pad * 2 + (hasWarning ? dotSize + gap : 0)
     implicitHeight: vertical
         ? Math.round(Kirigami.Theme.defaultFont.pixelSize * 2.7)
         : Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.9)
@@ -174,7 +175,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: -Math.max(1, Math.round(tile.barHeight * 0.6))
         x: tile.pad
-        spacing: tile.pad
+        spacing: tile.gap
 
         Rectangle {
             visible: tile.hasWarning
