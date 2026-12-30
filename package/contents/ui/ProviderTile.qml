@@ -10,8 +10,8 @@ Item {
     property string barMetric: "both"
     property bool vertical: false
 
-    readonly property real pad: Math.max(2, Math.round(Kirigami.Units.smallSpacing * 0.5))
-    readonly property real gap: Math.max(2, Math.round(pad * 0.75))
+    readonly property real pad: Math.max(3, Math.round(Kirigami.Units.smallSpacing * 0.75))
+    readonly property real gap: Math.max(3, Math.round(pad * 0.75))
     readonly property real dotSize: 5
 
     readonly property var fivePct: provider && provider.fiveHour ? provider.fiveHour.usedPercent : null
@@ -24,12 +24,12 @@ Item {
     readonly property url logoSource: {
         if (!provider || !provider.id)
             return ""
-        if (provider.id === "claude" || provider.id === "codex" || provider.id === "agy")
+        if (provider.id === "claude" || provider.id === "codex" || provider.id === "agy" || provider.id === "opencode-go")
             return Qt.resolvedUrl("../images/" + provider.id + ".svg")
         return ""
     }
     readonly property bool hasLogo: logoSource.toString().length > 0
-    readonly property bool maskLogo: Boolean(provider && provider.id === "codex")
+    readonly property bool maskLogo: Boolean(provider && (provider.id === "codex" || provider.id === "opencode-go"))
     readonly property int iconSize: Math.max(12, Math.round(Kirigami.Theme.defaultFont.pixelSize * (vertical ? 1.0 : 1.1)))
 
     readonly property string labelStr: {
@@ -46,19 +46,13 @@ Item {
         if (barMetric === "both") {
             const f = store.formatPercent(fivePct)
             const w = store.formatPercent(weekPct)
-            return singleMode ? ("5h " + f + " · W " + w) : (f + "·" + w)
+            return singleMode ? ("5h " + f + " · W " + w) : (f + " · " + w)
         }
         if (barMetric === "highest")
             return store.formatPercent(highestPct)
         if (barMetric === "fiveHour")
             return store.formatPercent(fivePct)
         return store.formatPercent(weekPct)
-    }
-
-    readonly property string widestMetric: {
-        if (barMetric === "both")
-            return singleMode ? "5h 100% · W 100%" : "100%·100%"
-        return "100%"
     }
 
     readonly property bool hot: {
@@ -88,7 +82,7 @@ Item {
         : Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.9)
 
     TextMetrics { id: labelMetrics; font: labelText.font; text: tile.labelStr }
-    TextMetrics { id: valueMetrics; font: valueText.font; text: tile.widestMetric }
+    TextMetrics { id: valueMetrics; font: valueText.font; text: tile.metricStr }
 
     Rectangle {
         anchors.fill: parent
