@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect AI provider usage limits (Claude, Codex, AGY) as normalized JSON."""
+"""Collect AI provider usage limits (Claude, Codex, AGY, OpenCode Go) as normalized JSON."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import os
 import re
 import select
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,9 @@ CLAUDE_BETA_HEADER = "oauth-2025-04-20"
 CLAUDE_HTTP_TIMEOUT = 10
 CODEX_RPC_TIMEOUT = 8.0
 AGY_CMD_TIMEOUT = 12
+OPENCODE_GO_CONSOLE_URL = "https://opencode.ai/console/api/go/status"
+OPENCODE_GO_USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
+OPENCODE_HTTP_TIMEOUT = 10
 
 CODEX_PLAN_NAMES: dict[str, str] = {
     "free": "Free",
@@ -1060,6 +1064,430 @@ def fetch_agy(cached: Optional[ProviderUsage], now_ms: int) -> Optional[Provider
     )
 
 
+# --- OpenCode Go provider ---
+
+
+def _opencode_data_dir() -> str:
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = os.path.expanduser(xdg) if xdg else os.path.expanduser("~/.local/share")
+    return os.path.join(base, "opencode")
+
+
+def _opencode_config_dir() -> str:
+    override = os.environ.get("OPENCODE_CONFIG_DIR", "").strip()
+    if override:
+        return os.path.expanduser(override)
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    base = os.path.expanduser(xdg) if xdg else os.path.expanduser("~/.config")
+    return os.path.join(base, "opencode")
+
+
+def _opencode_db_path() -> str:
+    override = os.environ.get("OPENCODE_DB", "").strip()
+    if override == ":memory:":
+        return ""
+    if override:
+        return override if os.path.isabs(override) else os.path.join(_opencode_data_dir(), override)
+    return os.path.join(_opencode_data_dir(), "opencode.db")
+
+
+def _opencode_auth_json_path() -> str:
+    return os.path.join(_opencode_data_dir(), "auth.json")
+
+
+def _resolve_env_template(value: str) -> str:
+    text = value.strip()
+    match = re.fullmatch(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}", text)
+    if match:
+        return os.environ.get(match.group(1), "").strip()
+    return text
+
+
+def _opencode_config_api_key() -> str:
+    paths = [
+        os.path.join(_opencode_config_dir(), "opencode.json"),
+        os.path.join(_opencode_config_dir(), "opencode.jsonc"),
+    ]
+    explicit = os.environ.get("OPENCODE_CONFIG", "").strip()
+    if explicit:
+        paths.append(os.path.expanduser(explicit))
+    for path in reversed(paths):
+        data = _read_json_file(path)
+        if not isinstance(data, dict):
+            continue
+        for section, settings_key in (("providers", "settings"), ("provider", "options")):
+            section_data = data.get(section)
+            if not isinstance(section_data, dict):
+                continue
+            for provider_key in ("opencode-go", "opencode"):
+                entry = section_data.get(provider_key)
+                if not isinstance(entry, dict):
+                    continue
+                settings = entry.get(settings_key)
+                if not isinstance(settings, dict):
+                    continue
+                raw = settings.get("apiKey")
+                if isinstance(raw, str) and raw.strip():
+                    key = _resolve_env_template(raw)
+                    if key:
+                        return key
+    return ""
+
+
+def _read_opencode_db_rows(sql: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+    db_path = _opencode_db_path()
+    if not db_path or not os.path.isfile(db_path):
+        return []
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
+    except sqlite3.Error:
+        return []
+    try:
+        return conn.execute(sql, params).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+
+
+def _read_opencode_api_key_from_db() -> str:
+    rows = _read_opencode_db_rows(
+        "SELECT value FROM credential WHERE integration_id IN ('opencode-go', 'opencode') "
+        "ORDER BY CASE integration_id WHEN 'opencode-go' THEN 0 ELSE 1 END, "
+        "CAST(COALESCE(active, 0) AS INTEGER) DESC, time_updated DESC"
+    )
+    for (raw,) in rows:
+        try:
+            value = json.loads(raw) if isinstance(raw, str) else raw
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(value, dict):
+            continue
+        kind = str(value.get("type") or "").strip().lower()
+        key = value.get("key")
+        if kind in ("api", "key") and isinstance(key, str) and key.strip():
+            return key.strip()
+    return ""
+
+
+def _read_opencode_console_credential() -> Optional[dict[str, Any]]:
+    rows = _read_opencode_db_rows(
+        "SELECT value FROM credential WHERE integration_id = 'opencode' AND active = 1 "
+        "ORDER BY time_updated DESC LIMIT 1"
+    )
+    if not rows:
+        rows = _read_opencode_db_rows(
+            "SELECT value FROM credential WHERE integration_id = 'opencode' "
+            "ORDER BY CAST(COALESCE(active, 0) AS INTEGER) DESC, time_updated DESC LIMIT 1"
+        )
+    for (raw,) in rows:
+        try:
+            value = json.loads(raw) if isinstance(raw, str) else raw
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(value, dict):
+            continue
+        if str(value.get("type") or "").strip().lower() != "oauth":
+            continue
+        access = value.get("access")
+        if not isinstance(access, str) or not access.strip():
+            continue
+        metadata = value.get("metadata") if isinstance(value.get("metadata"), dict) else {}
+        server = metadata.get("server")
+        org_id = metadata.get("orgID")
+        return {
+            "access_token": access.strip(),
+            "expires_at": _to_int(value.get("expires")),
+            "server": server.strip() if isinstance(server, str) and server.strip() else "https://opencode.ai/console",
+            "org_id": org_id.strip() if isinstance(org_id, str) and org_id.strip() else "",
+        }
+    return None
+
+
+def _resolve_opencode_go_api_key() -> str:
+    env_key = os.environ.get("OPENCODE_API_KEY", "").strip()
+    if env_key:
+        return env_key
+    config_key = _opencode_config_api_key()
+    if config_key:
+        return config_key
+    db_key = _read_opencode_api_key_from_db()
+    if db_key:
+        return db_key
+    raw_auth = _read_json_file(_opencode_auth_json_path())
+    if isinstance(raw_auth, dict):
+        for provider_key in ("opencode-go", "opencode"):
+            entry = raw_auth.get(provider_key)
+            if not isinstance(entry, dict):
+                continue
+            kind = str(entry.get("type") or "").strip().lower()
+            key = entry.get("key")
+            if kind in ("api", "key") and isinstance(key, str) and key.strip():
+                return key.strip()
+    return ""
+
+
+def detect_opencode_go() -> bool:
+    return _read_opencode_console_credential() is not None or bool(_resolve_opencode_go_api_key())
+
+
+def _to_number(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _opencode_go_not_subscribed(status: int, text: str, *, console: bool) -> bool:
+    if console and status == 404:
+        return True
+    if status != 403:
+        return False
+    try:
+        payload = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return False
+    if not isinstance(payload, dict) or payload.get("type") != "error":
+        return False
+    error = payload.get("error")
+    return isinstance(error, dict) and error.get("type") == "EntitlementError"
+
+
+def _parse_opencode_go_console_meter(raw: Any, label: str, fallback_resets: Any) -> Optional[UsageWindow]:
+    if not isinstance(raw, dict):
+        return None
+    limit = _to_number(raw.get("limitMicroCents"))
+    used = _to_number(raw.get("usedMicroCents"))
+    if limit is None or used is None or limit < 0 or used < 0:
+        return None
+    if limit == 0:
+        percent = 100.0 if used > 0 else 0.0
+    else:
+        percent = (used / limit) * 100.0
+    resets_at = normalize_iso_timestamp(raw.get("resetsAt")) or normalize_iso_timestamp(fallback_resets)
+    return UsageWindow(label=label, used_percent=clamp_percent(percent), resets_at=resets_at)
+
+
+def parse_opencode_go_console_payload(
+    payload: dict[str, Any],
+) -> tuple[str, Optional[UsageWindow], Optional[UsageWindow], list[UsageWindow]]:
+    access = payload.get("access")
+    meters = access.get("meters") if isinstance(access, dict) else None
+    if not isinstance(meters, dict):
+        return "", None, None, []
+    fallback_resets = access.get("endsAt")
+    five_hour = _parse_opencode_go_console_meter(meters.get("fiveHour"), "5-hour", fallback_resets)
+    weekly = _parse_opencode_go_console_meter(meters.get("week"), "Weekly", fallback_resets)
+    monthly = _parse_opencode_go_console_meter(meters.get("month"), "Monthly", fallback_resets)
+    extra_limits = [monthly] if monthly is not None else []
+    product = payload.get("product")
+    plan = "Go" if not isinstance(product, str) or product.strip().lower() == "go" else product.strip().title()
+    return plan, five_hour, weekly, extra_limits
+
+
+def parse_opencode_go_usage_payload(
+    payload: dict[str, Any],
+) -> tuple[Optional[UsageWindow], Optional[UsageWindow], list[UsageWindow]]:
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        return None, None, []
+    five_hour: Optional[UsageWindow] = None
+    weekly: Optional[UsageWindow] = None
+    extra_limits: list[UsageWindow] = []
+    for key, label in (("rolling", "5-hour"), ("weekly", "Weekly"), ("monthly", "Monthly")):
+        item = usage.get(key)
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status") or "").strip().lower()
+        percent = _to_number(item.get("percent"))
+        if status not in ("ok", "rate-limited") or percent is None:
+            continue
+        used_percent = 100.0 if status == "rate-limited" else clamp_percent(percent)
+        window = UsageWindow(
+            label=label,
+            used_percent=clamp_percent(used_percent),
+            resets_at=normalize_iso_timestamp(item.get("resetsAt")),
+        )
+        if key == "rolling":
+            five_hour = window
+        elif key == "weekly":
+            weekly = window
+        else:
+            extra_limits.append(window)
+    return five_hour, weekly, extra_limits
+
+
+def _opencode_go_request_json(url: str, headers: dict[str, str]) -> tuple[int, Optional[dict[str, Any]], str]:
+    req_headers = {
+        "Accept": "application/json",
+        "User-Agent": "ai-usage-plasmoid/1",
+        **headers,
+    }
+    req = urllib.request.Request(url, headers=req_headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=OPENCODE_HTTP_TIMEOUT) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")[:2000]
+        except OSError:
+            detail = ""
+        exc.close()
+        return code, None, detail
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return 0, None, ""
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        return 0, None, ""
+    if not isinstance(payload, dict):
+        return 0, None, ""
+    return 200, payload, ""
+
+
+def _opencode_go_usage_ok(
+    spec: ProviderSpec,
+    now_ms: int,
+    *,
+    plan: str,
+    five_hour: Optional[UsageWindow],
+    weekly: Optional[UsageWindow],
+    extra_limits: list[UsageWindow],
+) -> ProviderUsage:
+    return apply_elapsed_resets(
+        ProviderUsage(
+            id=spec.id,
+            name=spec.name,
+            short_label=spec.short_label,
+            plan=plan,
+            status=ProviderStatus.OK,
+            status_text="",
+            help_text="",
+            stale=False,
+            fetched_at_ms=now_ms,
+            five_hour=five_hour,
+            weekly=weekly,
+            extra_limits=extra_limits,
+        ),
+        now_ms,
+    )
+
+
+def fetch_opencode_go(cached: Optional[ProviderUsage], now_ms: int) -> Optional[ProviderUsage]:
+    spec = PROVIDERS_BY_ID["opencode-go"]
+    console_failure: Optional[tuple[str, str]] = None
+    console_credential = _read_opencode_console_credential()
+
+    if console_credential is not None:
+        expires_at = console_credential["expires_at"]
+        if expires_at > 0 and expires_at <= now_ms:
+            console_failure = ("Sign-in expired", "Run opencode auth login opencode to sign in again.")
+        else:
+            headers = {"Authorization": f"Bearer {console_credential['access_token']}"}
+            if console_credential["org_id"]:
+                headers["x-org-id"] = console_credential["org_id"]
+            base_url = console_credential["server"].rstrip("/")
+            status_code, payload, error_text = _opencode_go_request_json(base_url + "/api/go/status", headers)
+            if status_code == 200 and payload is not None:
+                if not isinstance(payload.get("access"), dict):
+                    return None
+                plan, five_hour, weekly, extra_limits = parse_opencode_go_console_payload(payload)
+                if five_hour is not None or weekly is not None or extra_limits:
+                    return _opencode_go_usage_ok(
+                        spec,
+                        now_ms,
+                        plan=plan or "Go",
+                        five_hour=five_hour,
+                        weekly=weekly,
+                        extra_limits=extra_limits,
+                    )
+                console_failure = ("Unavailable", "OpenCode Go returned an unexpected usage response.")
+            elif _opencode_go_not_subscribed(status_code, error_text, console=True):
+                return None
+            elif status_code in (401, 403):
+                console_failure = ("Sign-in expired", "Run opencode auth login opencode to sign in again.")
+            elif status_code == 429:
+                console_failure = ("Rate limited", "OpenCode Go API rate limited.")
+            elif status_code > 0:
+                console_failure = ("Unavailable", f"OpenCode Go request failed (HTTP {status_code}).")
+            else:
+                console_failure = ("Unavailable", "Could not reach OpenCode Go API.")
+
+    api_key = _resolve_opencode_go_api_key()
+    if api_key:
+        status_code, payload, error_text = _opencode_go_request_json(
+            OPENCODE_GO_USAGE_URL,
+            {"Authorization": f"Bearer {api_key}"},
+        )
+        if status_code == 200 and payload is not None:
+            five_hour, weekly, extra_limits = parse_opencode_go_usage_payload(payload)
+            if five_hour is not None or weekly is not None or extra_limits:
+                return _opencode_go_usage_ok(
+                    spec,
+                    now_ms,
+                    plan="Go",
+                    five_hour=five_hour,
+                    weekly=weekly,
+                    extra_limits=extra_limits,
+                )
+            failure = ("Unavailable", "OpenCode Go returned an unexpected usage response.")
+        elif _opencode_go_not_subscribed(status_code, error_text, console=False):
+            return None
+        elif status_code in (401, 403):
+            return with_cached_fallback(
+                spec,
+                cached,
+                now_ms,
+                status=ProviderStatus.AUTH_EXPIRED,
+                status_text="Sign-in expired",
+                help_text="Create a new API key in OpenCode Console or run opencode auth login opencode.",
+                stale=cached is not None,
+                plan="Go",
+            )
+        elif status_code == 429:
+            failure = ("Rate limited", "OpenCode Go API rate limited.")
+        elif status_code > 0:
+            failure = ("Unavailable", f"OpenCode Go request failed (HTTP {status_code}).")
+        else:
+            failure = ("Unavailable", "Could not reach OpenCode Go API.")
+        status_text, help_text = failure
+        return with_cached_fallback(
+            spec,
+            cached,
+            now_ms,
+            status=ProviderStatus.STALE if cached is not None else ProviderStatus.ERROR,
+            status_text=status_text,
+            help_text="Showing cached usage." if cached is not None else help_text,
+            stale=cached is not None,
+            plan="Go",
+        )
+
+    if console_failure is not None:
+        status_text, help_text = console_failure
+        is_auth = status_text == "Sign-in expired"
+        return with_cached_fallback(
+            spec,
+            cached,
+            now_ms,
+            status=ProviderStatus.AUTH_EXPIRED if is_auth else (
+                ProviderStatus.STALE if cached is not None else ProviderStatus.ERROR
+            ),
+            status_text=status_text,
+            help_text="Showing cached usage." if cached is not None and not is_auth else help_text,
+            stale=cached is not None,
+            plan="Go",
+        )
+
+    return None
+
+
 # --- Registry & orchestration ---
 
 
@@ -1067,6 +1495,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
     ProviderSpec("claude", "Claude", "CL", detect_claude, fetch_claude),
     ProviderSpec("codex", "Codex", "CX", detect_codex, fetch_codex),
     ProviderSpec("agy", "AGY", "AG", detect_agy, fetch_agy),
+    ProviderSpec("opencode-go", "OpenCode Go", "GO", detect_opencode_go, fetch_opencode_go),
 )
 
 PROVIDERS_BY_ID: dict[str, ProviderSpec] = {spec.id: spec for spec in PROVIDERS}

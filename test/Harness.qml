@@ -69,6 +69,22 @@ Window {
                 extraLimits: [
                     { label: "Claude/GPT 5h", usedPercent: 18.0, resetsAt: "" }
                 ]
+            },
+            {
+                id: "opencode-go",
+                name: "OpenCode Go",
+                shortLabel: "GO",
+                plan: "Go",
+                status: "ok",
+                statusText: "",
+                helpText: "",
+                stale: false,
+                fetchedAtMs: 1797112800000,
+                fiveHour: { label: "5-hour", usedPercent: 22.0, resetsAt: "2026-12-13T04:00:00+00:00" },
+                weekly: { label: "Weekly", usedPercent: 41.0, resetsAt: "2026-12-18T00:00:00+00:00" },
+                extraLimits: [
+                    { label: "Monthly", usedPercent: 19.0, resetsAt: "2027-01-27T00:57:42+00:00" }
+                ]
             }
         ]
     })

@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -433,6 +434,170 @@ class AgyProviderTests(BaseCollectorTestCase):
         self.assertEqual(p["status"], "stale")
         self.assertTrue(p["stale"])
         self.assertEqual(p["fiveHour"]["usedPercent"], 30.0)
+
+
+class OpenCodeGoProviderTests(BaseCollectorTestCase):
+    def _write_console_credential(
+        self,
+        *,
+        access: str = "console-secret-token",
+        expires: int = 1_900_000_000_000,
+        org_id: str = "org_test",
+    ) -> None:
+        db_dir = self.home / ".local" / "share" / "opencode"
+        db_dir.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(db_dir / "opencode.db")
+        conn.execute(
+            "CREATE TABLE credential (integration_id TEXT, value TEXT, active INTEGER, time_updated INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO credential VALUES (?, ?, ?, ?)",
+            (
+                "opencode",
+                json.dumps(
+                    {
+                        "type": "oauth",
+                        "access": access,
+                        "expires": expires,
+                        "metadata": {
+                            "server": "https://opencode.ai/console",
+                            "orgID": org_id,
+                        },
+                    }
+                ),
+                1,
+                2,
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+    def _write_auth_json(self, key: str = "go-secret-api-key") -> None:
+        data_dir = self.home / ".local" / "share" / "opencode"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        (data_dir / "auth.json").write_text(
+            json.dumps({"opencode-go": {"type": "api", "key": key}}),
+            encoding="utf-8",
+        )
+
+    def _mock_http_json(self, payload: dict):
+        body = json.dumps(payload).encode("utf-8")
+        cm = mock.MagicMock()
+        cm.__enter__.return_value.read.return_value = body
+        return cm
+
+    def test_opencode_go_console_credential_parses_windows_and_monthly_limit(self) -> None:
+        now_ms = 1_797_112_800_000
+        self._write_console_credential(expires=now_ms + 3_600_000)
+        console_payload = {
+            "product": "go",
+            "access": {
+                "endsAt": "2027-01-27T00:57:42.000Z",
+                "meters": {
+                    "fiveHour": {
+                        "limitMicroCents": "1200000000",
+                        "usedMicroCents": "300000000",
+                        "resetsAt": "2026-12-13T03:00:00.000Z",
+                    },
+                    "week": {
+                        "limitMicroCents": "3000000000",
+                        "usedMicroCents": "1200000000",
+                        "resetsAt": "2026-12-18T00:00:00.000Z",
+                    },
+                    "month": {
+                        "limitMicroCents": "6000000000",
+                        "usedMicroCents": "600000000",
+                        "resetsAt": "2027-01-27T00:57:42.000Z",
+                    },
+                },
+            },
+        }
+        with mock.patch("urllib.request.urlopen", return_value=self._mock_http_json(console_payload)) as urlopen_mock:
+            result = cu.collect_all(force=True, now_ms=now_ms)
+
+        req = urlopen_mock.call_args.args[0]
+        self.assertEqual(req.full_url, "https://opencode.ai/console/api/go/status")
+        self.assertEqual(req.get_header("Authorization"), "Bearer console-secret-token")
+        self.assertEqual(req.get_header("X-org-id"), "org_test")
+        self.assertEqual(len(result["providers"]), 1)
+        p = result["providers"][0]
+        self.assertEqual(p["id"], "opencode-go")
+        self.assertEqual(p["name"], "OpenCode Go")
+        self.assertEqual(p["plan"], "Go")
+        self.assertEqual(p["status"], "ok")
+        self.assertEqual(p["fiveHour"]["usedPercent"], 25.0)
+        self.assertEqual(p["weekly"]["usedPercent"], 40.0)
+        self.assertEqual(
+            [(w["label"], w["usedPercent"]) for w in p["extraLimits"]],
+            [("Monthly", 10.0)],
+        )
+        self.assertEqual(p["fiveHour"]["resetsAt"], "2026-12-13T03:00:00+00:00")
+
+        cache_file = self.cache_home / "com.juanix.aiusage" / "opencode-go.json"
+        self.assertEqual(stat.S_IMODE(cache_file.stat().st_mode), 0o600)
+        self.assertNotIn("console-secret-token", cache_file.read_text(encoding="utf-8"))
+
+    def test_opencode_go_console_not_subscribed_is_omitted(self) -> None:
+        now_ms = 1_797_112_800_000
+        self._write_console_credential(expires=now_ms + 3_600_000)
+        err = urllib.error.HTTPError(
+            "https://opencode.ai/console/api/go/status", 404, "Not Found", {}, io.BytesIO(b"")
+        )
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            result = cu.collect_all(force=True, now_ms=now_ms)
+        self.assertEqual(result["providers"], [])
+
+    def test_opencode_go_api_key_fallback_parses_usage_endpoint(self) -> None:
+        now_ms = 1_797_112_800_000
+        self._write_console_credential(expires=now_ms - 1_000)
+        self._write_auth_json()
+        usage_payload = {
+            "usage": {
+                "rolling": {
+                    "status": "ok",
+                    "percent": 14.26,
+                    "resetsAt": "2026-12-13T03:00:00+00:00",
+                },
+                "weekly": {
+                    "status": "rate-limited",
+                    "percent": 52,
+                    "resetsAt": "2026-12-18T00:00:00+00:00",
+                },
+                "monthly": {
+                    "status": "ok",
+                    "percent": 33.3,
+                    "resetsAt": "2027-01-27T00:57:42+00:00",
+                },
+            }
+        }
+        with mock.patch("urllib.request.urlopen", return_value=self._mock_http_json(usage_payload)) as urlopen_mock:
+            result = cu.collect_all(force=True, now_ms=now_ms)
+
+        req = urlopen_mock.call_args.args[0]
+        self.assertEqual(req.full_url, cu.OPENCODE_GO_USAGE_URL)
+        self.assertEqual(req.get_header("Authorization"), "Bearer go-secret-api-key")
+        p = result["providers"][0]
+        self.assertEqual(p["fiveHour"]["usedPercent"], 14.3)
+        self.assertEqual(p["weekly"]["usedPercent"], 100.0)
+        self.assertEqual(p["extraLimits"][0]["label"], "Monthly")
+        self.assertEqual(p["extraLimits"][0]["usedPercent"], 33.3)
+
+    def test_opencode_go_expired_console_without_key_returns_auth_expired(self) -> None:
+        now_ms = 1_797_112_800_000
+        self._write_console_credential(expires=now_ms - 1_000)
+        result = cu.collect_all(force=True, now_ms=now_ms)
+        p = result["providers"][0]
+        self.assertEqual(p["status"], "auth_expired")
+        self.assertIn("opencode auth login opencode", p["helpText"])
+
+    def test_opencode_go_expired_api_key_returns_auth_expired(self) -> None:
+        now_ms = 1_797_112_800_000
+        self._write_auth_json()
+        err = urllib.error.HTTPError(cu.OPENCODE_GO_USAGE_URL, 401, "Unauthorized", {}, io.BytesIO(b""))
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            p = cu.collect_all(force=True, now_ms=now_ms)["providers"][0]
+        self.assertEqual(p["status"], "auth_expired")
+        self.assertIn("API key", p["helpText"])
 
 
 class CachingAndOrderingTests(BaseCollectorTestCase):

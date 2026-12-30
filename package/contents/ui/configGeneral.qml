@@ -21,7 +21,8 @@ KCM.SimpleKCM {
         { value: "", text: i18n("First detected") },
         { value: "claude", text: i18n("Claude") },
         { value: "codex", text: i18n("Codex") },
-        { value: "agy", text: i18n("AGY") }
+        { value: "agy", text: i18n("AGY") },
+        { value: "opencode-go", text: i18n("OpenCode Go") }
     ]
 
     readonly property var barMetrics: [
@@ -103,6 +104,12 @@ KCM.SimpleKCM {
             text: i18n("AGY")
             checked: cfgPage.isProviderVisible("agy")
             onToggled: cfgPage.setProviderVisible("agy", checked)
+        }
+
+        QQC2.CheckBox {
+            text: i18n("OpenCode Go")
+            checked: cfgPage.isProviderVisible("opencode-go")
+            onToggled: cfgPage.setProviderVisible("opencode-go", checked)
         }
     }
 }
