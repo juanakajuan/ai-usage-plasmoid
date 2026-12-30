@@ -16,8 +16,6 @@ Item {
 
     readonly property var fivePct: provider && provider.fiveHour ? provider.fiveHour.usedPercent : null
     readonly property var weekPct: provider && provider.weekly ? provider.weekly.usedPercent : null
-    readonly property var fiveLeft: store ? store.remainingPercent(fivePct) : null
-    readonly property var weekLeft: store ? store.remainingPercent(weekPct) : null
     readonly property real highestPct: store ? store.providerHighest(provider) : 0
 
     readonly property bool hasWarning: Boolean(provider && (provider.status !== "ok" || provider.stale))
@@ -46,15 +44,15 @@ Item {
         if (!store || !provider)
             return "--"
         if (barMetric === "both") {
-            const f = store.formatRemaining(fivePct)
-            const w = store.formatRemaining(weekPct)
+            const f = store.formatPercent(fivePct)
+            const w = store.formatPercent(weekPct)
             return singleMode ? ("5h " + f + " · W " + w) : (f + " · " + w)
         }
         if (barMetric === "highest")
-            return store.formatRemaining(highestPct)
+            return store.formatPercent(highestPct)
         if (barMetric === "fiveHour")
-            return store.formatRemaining(fivePct)
-        return store.formatRemaining(weekPct)
+            return store.formatPercent(fivePct)
+        return store.formatPercent(weekPct)
     }
 
     readonly property bool hot: {
@@ -72,7 +70,6 @@ Item {
             return weekPct
         return highestPct
     }
-    readonly property var singleBarLeft: store ? store.remainingPercent(singleBarPct) : null
 
     readonly property int barHeight: Math.max(2, Math.round(height * 0.10))
     readonly property real badgeWidth: hasLogo ? iconSize : labelMetrics.advanceWidth
@@ -117,7 +114,7 @@ Item {
             color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
 
             Rectangle {
-                width: parent.width * (tile.store ? tile.store.clampFraction(tile.fiveLeft) : 0)
+                width: parent.width * (tile.store ? tile.store.clampFraction(tile.fivePct) : 0)
                 height: parent.height
                 radius: parent.radius
                 color: tile.store ? tile.store.meterColor(tile.fivePct) : Kirigami.Theme.highlightColor
@@ -133,7 +130,7 @@ Item {
             color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
 
             Rectangle {
-                width: parent.width * (tile.store ? tile.store.clampFraction(tile.weekLeft) : 0)
+                width: parent.width * (tile.store ? tile.store.clampFraction(tile.weekPct) : 0)
                 height: parent.height
                 radius: parent.radius
                 color: tile.store ? tile.store.meterColor(tile.weekPct) : Kirigami.Theme.highlightColor
@@ -158,7 +155,7 @@ Item {
         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
 
         Rectangle {
-            width: parent.width * (tile.store ? tile.store.clampFraction(tile.singleBarLeft) : 0)
+            width: parent.width * (tile.store ? tile.store.clampFraction(tile.singleBarPct) : 0)
             height: parent.height
             radius: parent.radius
             color: tile.store ? tile.store.meterColor(tile.singleBarPct) : Kirigami.Theme.highlightColor

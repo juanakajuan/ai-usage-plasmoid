@@ -58,7 +58,6 @@ Rectangle {
         property int barHeight: 6
 
         readonly property string resetLabel: card.trReset(card.store ? card.store.formatReset(resetsAt) : "")
-        readonly property var remainingPct: card.store ? card.store.remainingPercent(usedPercent) : null
         readonly property color fillColor: card.store ? card.store.meterColor(usedPercent) : Kirigami.Theme.highlightColor
         readonly property bool isElevated: usedPercent !== null && usedPercent !== undefined && Number(usedPercent) >= 70
 
@@ -75,7 +74,7 @@ Rectangle {
             }
 
             QQC2.Label {
-                text: card.store ? card.store.formatRemainingLabel(meter.usedPercent) : "--"
+                text: card.store ? card.store.formatPercent(meter.usedPercent) : "--"
                 color: meter.isElevated ? meter.fillColor : Kirigami.Theme.textColor
                 font.family: "monospace"
                 font.weight: Font.DemiBold
@@ -100,7 +99,7 @@ Rectangle {
             color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
 
             Rectangle {
-                width: parent.width * (card.store ? card.store.clampFraction(meter.remainingPct) : 0)
+                width: parent.width * (card.store ? card.store.clampFraction(meter.usedPercent) : 0)
                 height: parent.height
                 radius: parent.radius
                 color: meter.fillColor
@@ -245,7 +244,7 @@ Rectangle {
                         }
 
                         QQC2.Label {
-                            text: card.store ? card.store.formatRemainingLabel(extraItem.modelData.usedPercent) : "--"
+                            text: card.store ? card.store.formatPercent(extraItem.modelData.usedPercent) : "--"
                             color: Number(extraItem.modelData.usedPercent) >= 70 ? extraItem.extraColor : Kirigami.Theme.textColor
                             font.family: "monospace"
                             font.weight: Font.DemiBold
@@ -261,7 +260,7 @@ Rectangle {
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
 
                         Rectangle {
-                            width: parent.width * (card.store ? card.store.clampFraction(card.store.remainingPercent(extraItem.modelData.usedPercent)) : 0)
+                            width: parent.width * (card.store ? card.store.clampFraction(extraItem.modelData.usedPercent) : 0)
                             height: parent.height
                             radius: parent.radius
                             color: extraItem.extraColor

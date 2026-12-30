@@ -95,11 +95,11 @@ PlasmoidItem {
             const parts = []
             if (p.fiveHour) {
                 const r5 = usageStore.formatReset(p.fiveHour.resetsAt)
-                parts.push("5h " + usageStore.formatRemainingLabel(p.fiveHour.usedPercent) + (r5 ? (" (" + r5 + ")") : ""))
+                parts.push("5h " + usageStore.formatPercent(p.fiveHour.usedPercent) + (r5 ? (" (" + r5 + ")") : ""))
             }
             if (p.weekly) {
                 const rw = usageStore.formatReset(p.weekly.resetsAt)
-                parts.push("W " + usageStore.formatRemainingLabel(p.weekly.usedPercent) + (rw ? (" (" + rw + ")") : ""))
+                parts.push("W " + usageStore.formatPercent(p.weekly.usedPercent) + (rw ? (" (" + rw + ")") : ""))
             }
             lines.push((p.name || p.id) + ": " + (parts.length > 0 ? parts.join(" · ") : "--"))
         }
