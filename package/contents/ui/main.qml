@@ -270,7 +270,7 @@ PlasmoidItem {
                 text: i18n("No AI providers detected")
                 explanation: usageStore.errorText.length > 0
                     ? usageStore.errorText
-                    : i18n("Sign in to Claude Code, Codex, or AGY to see usage limits here.")
+                    : i18n("Sign in to Claude Code, Codex, AGY, or OpenCode Go to see usage limits here.")
             }
 
             QQC2.ScrollView {

@@ -1,10 +1,10 @@
 # AI Usage Plasmoid
 
-A native KDE Plasma 6 panel widget that monitors 5-hour and weekly AI usage limits for Claude Code, Codex, and AGY.
+A native KDE Plasma 6 panel widget that monitors 5-hour and weekly AI usage limits for Claude Code, Codex, AGY, and OpenCode Go.
 
 ## Features
 
-- Auto-detects installed providers (Claude Code, Codex, AGY) and hides uninstalled ones.
+- Auto-detects installed providers (Claude Code, Codex, AGY, OpenCode Go) and hides uninstalled ones.
 - Three panel display modes: all detected providers, a single pinned provider, or icon + highest percentage.
 - Middle-click the panel widget to cycle display modes and pinned providers.
 - Click to open a native Plasma popup with 5-hour and weekly progress meters, reset countdowns, model/extra limits, quick pinning, and manual refresh.
@@ -41,7 +41,7 @@ kpackagetool6 -t Plasma/Applet -r com.juanix.aiusage
 Right-click the widget and select **Configure AI Usage**:
 
 - **Panel display**: All detected providers, Single pinned provider, or Icon + highest %.
-- **Pinned provider**: First detected, Claude, Codex, or AGY (used in Single mode).
+- **Pinned provider**: First detected, Claude, Codex, AGY, or OpenCode Go (used in Single mode).
 - **Panel metric**: 5-hour & weekly, Highest %, 5-hour only, or Weekly only.
 - **Refresh interval**: 30 to 600 seconds (default 120 s).
 - **Providers**: Show or hide individual providers.
