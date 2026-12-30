@@ -21,6 +21,21 @@ Item {
         return Math.round(Number(val)) + "%"
     }
 
+    function remainingPercent(pct) {
+        if (pct === null || pct === undefined || isNaN(Number(pct)))
+            return null
+        return Math.max(0, Math.min(100, 100 - Number(pct)))
+    }
+
+    function formatRemaining(pct) {
+        return formatPercent(remainingPercent(pct))
+    }
+
+    function formatRemainingLabel(pct) {
+        const text = formatRemaining(pct)
+        return text === "--" ? text : (text + " left")
+    }
+
     function clampFraction(pct) {
         if (pct === null || pct === undefined || isNaN(Number(pct)))
             return 0
