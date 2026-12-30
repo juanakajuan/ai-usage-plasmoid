@@ -71,18 +71,12 @@ Item {
         return highestPct
     }
 
-    readonly property int barCount: barMetric === "both" ? 2 : 1
-    readonly property real barWidth: Math.max(2, Math.round(height * 0.07))
-    readonly property real barGap: 2
-    readonly property real barsWidth: barCount * barWidth + (barCount - 1) * barGap
-    readonly property real barHeight: Math.max(8, Math.round(height * 0.55))
+    readonly property int barHeight: Math.max(2, Math.round(height * 0.10))
     readonly property real badgeWidth: hasLogo ? iconSize : labelMetrics.advanceWidth
 
-    implicitWidth: {
-        const contentWidth = badgeWidth + valueMetrics.advanceWidth + (hasWarning ? dotSize + gap : 0)
-        const base = contentWidth + gap * 2 + barsWidth + pad * 2
-        return vertical ? Math.max(badgeWidth, valueMetrics.advanceWidth) + gap + barsWidth + pad * 2 : base
-    }
+    implicitWidth: vertical
+        ? Math.max(badgeWidth, valueMetrics.advanceWidth) + pad * 2
+        : badgeWidth + valueMetrics.advanceWidth + gap + pad * 2 + (hasWarning ? dotSize + gap : 0)
     implicitHeight: vertical
         ? Math.round(Kirigami.Theme.defaultFont.pixelSize * 2.7)
         : Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.9)
@@ -96,37 +90,76 @@ Item {
         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
     }
 
-    // Compact vertical micro progress bars
-    Row {
-        visible: tile.barCount > 0
+    // Dual micro progress bars when showing both metrics
+    Item {
+        visible: tile.barMetric === "both"
         anchors {
+            left: parent.left
             right: parent.right
+            bottom: parent.bottom
+            leftMargin: tile.pad
             rightMargin: tile.pad
-            verticalCenter: parent.verticalCenter
+            bottomMargin: Math.max(2, Math.round(tile.pad * 0.5))
         }
         height: tile.barHeight
-        spacing: tile.barGap
 
-        Repeater {
-            model: tile.barMetric === "both" ? [tile.fivePct, tile.weekPct] : [tile.singleBarPct]
+        readonly property real gap: 3
+        readonly property real halfWidth: Math.max(0, (width - gap) / 2)
 
-            delegate: Rectangle {
-                required property var modelData
+        Rectangle {
+            x: 0
+            width: parent.halfWidth
+            height: parent.height
+            radius: height / 2
+            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
 
-                width: tile.barWidth
-                height: tile.barHeight
-                radius: width / 2
-                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
-
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: parent.height * (tile.store ? tile.store.clampFraction(modelData) : 0)
-                    radius: width / 2
-                    color: tile.store ? tile.store.meterColor(modelData) : Kirigami.Theme.highlightColor
-                    Behavior on height { NumberAnimation { duration: Kirigami.Units.shortDuration } }
-                }
+            Rectangle {
+                width: parent.width * (tile.store ? tile.store.clampFraction(tile.fivePct) : 0)
+                height: parent.height
+                radius: parent.radius
+                color: tile.store ? tile.store.meterColor(tile.fivePct) : Kirigami.Theme.highlightColor
+                Behavior on width { NumberAnimation { duration: Kirigami.Units.shortDuration } }
             }
+        }
+
+        Rectangle {
+            x: parent.halfWidth + parent.gap
+            width: parent.halfWidth
+            height: parent.height
+            radius: height / 2
+            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
+
+            Rectangle {
+                width: parent.width * (tile.store ? tile.store.clampFraction(tile.weekPct) : 0)
+                height: parent.height
+                radius: parent.radius
+                color: tile.store ? tile.store.meterColor(tile.weekPct) : Kirigami.Theme.highlightColor
+                Behavior on width { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+            }
+        }
+    }
+
+    // Single micro progress bar when showing one metric
+    Rectangle {
+        visible: tile.barMetric !== "both"
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+            leftMargin: tile.pad
+            rightMargin: tile.pad
+            bottomMargin: Math.max(2, Math.round(tile.pad * 0.5))
+        }
+        height: tile.barHeight
+        radius: height / 2
+        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
+
+        Rectangle {
+            width: parent.width * (tile.store ? tile.store.clampFraction(tile.singleBarPct) : 0)
+            height: parent.height
+            radius: parent.radius
+            color: tile.store ? tile.store.meterColor(tile.singleBarPct) : Kirigami.Theme.highlightColor
+            Behavior on width { NumberAnimation { duration: Kirigami.Units.shortDuration } }
         }
     }
 
@@ -134,6 +167,7 @@ Item {
     Row {
         visible: !tile.vertical
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -Math.max(1, Math.round(tile.barHeight * 0.6))
         x: tile.pad
         spacing: tile.gap
 
@@ -182,8 +216,8 @@ Item {
     Column {
         visible: tile.vertical
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: -(tile.barsWidth + tile.gap) / 2
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -Math.max(1, Math.round(tile.barHeight * 0.6))
         spacing: 1
 
         Row {
